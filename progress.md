@@ -252,3 +252,49 @@ total CER 0.878.
   does not remove it.
 - Nothing pushed: the token has `admin` on the repo API but ref writes return
   `Resource not accessible by integration` (403). Verified, not assumed.
+
+---
+
+## Secret rotation performed (2026-10-03)
+
+Owner approved removing the unused database entry and generating a real key.
+
+### What changed in `.env` (local, untracked, mode 600)
+
+| Before | After | Why |
+| --- | --- | --- |
+| `DATABASE_URL=...postgres:<pw>@127.0.0.1:5432/ocrdb` | removed | no code path opens a connection; the password was the only thing making rotation necessary |
+| `API_KEY=dev-local-key` | `API_KEYS=court-a:<43-char token_urlsafe>` | the singular name was never read, and the old value is public in history |
+
+A backup sits at `.env.backup.before_fix` (mode 600, matched by `.gitignore`
+line 4). Delete it once you are satisfied.
+
+### Proof the rotation took effect
+
+The service was started and queried over HTTP. `/api/v1/ocr/capabilities`:
+
+| Presented key | Status |
+| --- | --- |
+| none | 401 |
+| a wrong key | 401 |
+| `dev-local-key` (the published one) | **401** |
+| the new key | **200** |
+
+This is the check that matters: the leaked value is now refused by a running
+process, not merely absent from a file.
+
+### To send it from a client
+
+```bash
+KEY=$(grep '^API_KEYS=' .env | cut -d= -f2- | sed 's/^[^:]*://')
+curl -H "x-api-key: $KEY" http://127.0.0.1:8000/api/v1/ocr/capabilities
+```
+
+The tenant (`court-a`) stays out of the header; it is derived from the key.
+
+### Note for production
+
+`.env` is for local work. In a deployment, export `APP_ENV=production` and
+`API_KEYS` from the platform's secret store. The service refuses to start
+without a usable key, so a missing secret fails loudly instead of silently
+accepting everyone.
