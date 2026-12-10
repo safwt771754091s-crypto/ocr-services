@@ -195,3 +195,60 @@ route remains Stage 1's finding: install `fast`, which reaches article recall
 - Arabic-Indic digits are unreadable on all three models. The `ara` family has
   no output symbol for them; no OCR configuration fixes this.
 - Nothing pushed. Every push returns 403 on git refs.
+
+---
+
+## Stage 3b — verification and fixes (2026-10-03)
+
+Owner approved "fix everything". Everything below was found by re-checking the
+Stage 3 work rather than by reading it, and each fix has a test that fails
+without it.
+
+### Defects found and fixed
+
+| Where | Defect | Consequence |
+| --- | --- | --- |
+| `compare.has_article` | `الى` and `الا` counted as the article | inflated the recall measure the experiment exists to report |
+| `compare.restores_article` | accepted `الى` → `الالى` | would emit a word no writer produces |
+| `compare._PARTY_LABEL` | matched `اسم` inside `باسم` | `باسم الشعب` flagged as a name line; real names drowned in noise |
+| `compare._PARTY_LABEL` | missed `لمدعى` | the label loses its article too, so the guard missed its own case |
+| `evaluate_hybrid_ocr` | `parents[2]` | resolved to `/workspace`; worked only by accident under `-m` |
+| `config.validate_runtime` | tested the raw `API_KEYS` string | **`API_KEYS='tenant:'` started production with no usable key** |
+| `test_endpoints.sh` | carried the real API key | published it |
+| `SETUP.md`, `update_tesseract_path.ps1` | shipped a working default | taught users to reuse it |
+| `tools/scan_history_for_secrets.py` | new | scans every blob; separates live from history-only |
+
+### The auth defect, stated plainly
+
+`validate_runtime` refused production when `api_keys` was empty. `tenant:`
+is not empty, parses to `{}`, so the check passed and `require_principal`
+then fell through to its "unconfigured" branch. In production that branch
+raises 503, so the failure is a denial of service rather than an open door —
+but the process was accepting a configuration that cannot authenticate
+anyone, and the operator would see a healthy start. Now checked on
+`parsed_api_keys()`.
+
+### Verification
+
+| Run | Result |
+| --- | --- |
+| `pytest tests/` default | 124 passed, 1 skipped |
+| `TESSDATA_PREFIX=best` | 125 passed |
+| `TESSDATA_PREFIX=fast` | 124 passed, 1 skipped |
+| `TESSDATA_PREFIX=std` | 124 passed, 1 skipped |
+| `compileall app experiments tools tests` | clean |
+| `scan_history_for_secrets.py` | 6 hits, **0 still in HEAD** |
+| `git diff app/` | one file, 7 insertions |
+
+Hybrid numbers are unchanged by the fixes: 2 corrections, 2 correct, 0 wrong,
+total CER 0.878.
+
+### Still open — owner action
+
+- **Rotate the local database password and `API_KEY`.** Both are in pushed
+  history (`4d2e05c`) of a **public** repository. Rewriting history does not
+  un-publish a value that has already been fetched, so rotation is the only
+  fix that works. The password is loopback-only, which limits the damage but
+  does not remove it.
+- Nothing pushed: the token has `admin` on the repo API but ref writes return
+  `Resource not accessible by integration` (403). Verified, not assumed.
