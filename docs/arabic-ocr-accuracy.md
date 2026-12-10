@@ -153,7 +153,7 @@ trade-off in both directions, so it is **not** made here. The measurement is
 recorded so the decision can be made on numbers rather than on the assumption
 that `best` is always better.
 
-### Recognition is sensitive to type size
+## Recognition is sensitive to type size
 
 Measured on the `best` model. The same line was rendered at six sizes and read
 with the same engine, language set and PSM:
