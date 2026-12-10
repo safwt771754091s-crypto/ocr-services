@@ -25,6 +25,7 @@ PATTERNS: dict[str, re.Pattern[bytes]] = {
     "connection_url": re.compile(
         rb"(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)(?:\+\w+)?://"
         rb"[^\s:/'\"@]+:(?![A-Z]+@)"          # not `USER:PASSWORD@`, the doc shape
+        rb"(?!(?:CHANGE_ME|PLACEHOLDER|EXAMPLE)[^@]*@)"
         rb"[^\s@'\"]+@[^\s'\"\s]+"
     ),
     # An assignment whose value is a literal, not a lookup or a call: the
@@ -35,8 +36,9 @@ PATTERNS: dict[str, re.Pattern[bytes]] = {
         # is configuration. Without this the rule fires on ordinary code.
         rb"^[ \t]*(?=[A-Z0-9_]*[A-Z])[A-Z0-9_]*(?:PASSWORD|SECRET|API_KEY|TOKEN|PRIVATE_KEY)[ \t]*="
         rb"[ \t]*(?![ \t]*$)"
-        rb"(?![ \t]*(?:os\.|getenv|environ|settings\.|self\.|request\.|config\.|\$\{|<))"
-        rb"(?![\"']?[ \t]*(?:changeme|your|xxx|example|placeholder))"
+        rb"(?![ \t]*[\"']?[ \t]*(?:os\.|getenv|environ|settings\.|self\.|request\.|"
+        rb"config\.|\$\{|<))"
+        rb"(?i:(?![\"']?[ \t]*(?:CHANGE[_-]?ME|PLACEHOLDER|EXAMPLE|YOUR_|XXX)))"
         rb"[\"']?[^\s\"']{8,}",
         re.MULTILINE,
     ),
@@ -88,17 +90,34 @@ def blobs() -> list[tuple[str, str, str]]:
     return [(sha, path, commit) for sha, (path, commit) in seen.items()]
 
 
-def _head_paths() -> set[str]:
-    listing = _run("ls-tree", "-r", "--name-only", "HEAD")
-    return set(listing.decode("utf-8", "replace").splitlines())
+# Test files contain sample credentials on purpose; flagging them teaches
+# everyone to ignore the report.
+_EXCLUDED = re.compile(r"(?:^|/)(?:tests?|test_[^/]*\.py$)")
+
+
+def _head_blobs() -> dict[str, str]:
+    """{path: blob_sha} for the current tree.
+
+    Keyed by blob, not by path: a path that still exists may hold a fixed
+    version, and reporting the old blob as "in HEAD" would claim a secret is
+    live after it has been removed.
+    """
+    listing = _run("ls-tree", "-r", "--format=%(objectname) %(path)", "HEAD")
+    blobs: dict[str, str] = {}
+    for line in listing.decode("utf-8", "replace").splitlines():
+        sha, _, path = line.partition(" ")
+        blobs[path] = sha
+    return blobs
 
 
 def scan() -> list[Hit]:
     hits: list[Hit] = []
-    in_head = _head_paths()
+    in_head = _head_blobs()
     for sha, path, commit in blobs():
         data = _run("cat-file", "-p", sha)
         if b"\x00" in data[:8000]:  # binary: a key in an image is not our problem
+            continue
+        if _EXCLUDED.search(path):
             continue
         for kind, pattern in PATTERNS.items():
             match = pattern.search(data)
@@ -106,7 +125,13 @@ def scan() -> list[Hit]:
                 continue
             line = data[: match.start()].count(b"\n") + 1
             hits.append(
-                Hit(path=path, commit=commit, kind=kind, line=line, in_head=path in in_head)
+                Hit(
+                    path=path,
+                    commit=commit,
+                    kind=kind,
+                    line=line,
+                    in_head=in_head.get(path) == sha,
+                )
             )
     return hits
 
