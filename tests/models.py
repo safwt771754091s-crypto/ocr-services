@@ -13,14 +13,19 @@ from functools import lru_cache
 from app.vision import engine
 
 KNOWN = {
+    # tessdata_best, github.com/tesseract-ocr/tessdata_best
     "a9e85b5a4bbf46c4b2307365c1ff1ad4": "best",
+    # tessdata_fast, github.com/tesseract-ocr/tessdata_fast (also the Debian
+    # tesseract-ocr-ara package)
     "5de9e65d1ee8fa9a4fd644cee2a7cbf9": "fast",
+    # tessdata (the "standard" model), github.com/tesseract-ocr/tessdata
+    "8418fff7fad2513d3b13ff020b710702": "std",
 }
 
 
 @lru_cache(maxsize=1)
 def active_model() -> str:
-    """Return 'best', 'fast', or 'unknown' for the installed `ara` model."""
+    """Return 'best', 'fast', 'std', or 'unknown' for the installed `ara` model."""
     path = engine._tessdata_dir() / "ara.traineddata"
     try:
         digest = hashlib.md5(path.read_bytes()).hexdigest()

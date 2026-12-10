@@ -1,0 +1,115 @@
+# Progress — Arabic OCR
+
+## Phase 2 — third-model comparison (2026-10-03)
+
+**Scope.** Evaluate a third Arabic model against `best` and `fast` on the same
+fixtures and settings, in separate processes. No change to the installed model,
+the pipeline, the database or any migration.
+
+### Environment
+
+The sandbox had been reset: no tesseract, no models, no Arabic fonts. Rebuilt
+with `apt-get update && apt-get install tesseract-ocr tesseract-ocr-ara
+fonts-noto-core`. Engine is tesseract 5.5.0 / leptonica 1.84.1.
+
+### Model chosen
+
+`std`, the "standard" model from `github.com/tesseract-ocr/tessdata`
+(`main/ara.traineddata`, 2 494 806 B, md5
+`8418fff7fad2513d3b13ff020b710702`). Chosen because it is a different training
+set from both models already measured, so it is an independent data point
+rather than a resized copy. `best` and `fast` were re-fetched and their md5s
+matched the Phase-1 records exactly, which confirms the source.
+
+### Isolation
+
+Each model lives in its own directory and is measured in its own process:
+
+```bash
+for m in best fast std; do
+  APP_ENV=test TESSDATA_PREFIX=/tmp/tessmodels/$m \
+    .venv/bin/python tools/compare_models.py $m > /tmp/run_$m.json
+done
+```
+
+`TESSDATA_PREFIX` is read once per process, so measuring two models in one
+process reports the first model twice.
+
+### Results — fixture CER
+
+| Fixture | `best` | `fast` | `std` |
+| --- | --- | --- | --- |
+| `heading` | **0.000** | 0.134 | 0.072 |
+| `body` | 0.018 | **0.000** | 0.018 |
+| `numbers` | **0.000** | **0.000** | **0.000** |
+| `mixed` | **0.000** | **0.000** | **0.000** |
+| `diacritics_plain` | **0.000** | **0.000** | **0.000** |
+| `parties` | 0.101 | **0.000** | **0.000** |
+| `rotated` | **0.141** | 0.406 | 0.422 |
+| `diacritics` | 0.182 | **0.000** | 0.045 |
+| `noisy` | **0.195** | 0.244 | **0.195** |
+| `case_numbers` | **0.241** | 0.301 | 0.253 |
+| **sum** | **0.878** | 1.085 | 1.005 |
+
+### Results — isolated Arabic features
+
+| Feature | `best` | `fast` | `std` |
+| --- | --- | --- | --- |
+| article | 0.000 | 0.000 | 0.000 |
+| hamza | 0.049 | 0.098 | 0.049 |
+| joined forms | 0.000 | 0.000 | 0.000 |
+| diacritics | 0.182 | 0.136 | **0.045** |
+| Arabic-Indic digits | 0.900 | 1.000 | 0.900 |
+| Western digits | 0.000 | 0.000 | 0.000 |
+| RTL mixed | 0.000 | 0.000 | 0.000 |
+
+### What this establishes
+
+- The article loss belongs to `best` alone. `fast` and `std` are different
+  training sets and both keep it, so it is a property of `best`'s weights, not
+  of the engine, the script or the pipeline.
+- `std` is a control, not a candidate: it wins no fixture outright, is worst on
+  `rotated`, and is mid-pack on the total.
+- Arabic-Indic digits fail on all three models. The `ara` family has no output
+  symbol for `٢٣٤٥٦٧٨٩`. No tuning fixes this.
+- Hamza forms and joined forms are read by all three. Neither is the defect.
+
+### Measurement bug found and fixed during Phase 2
+
+The first version of the feature probe rendered a line on a 1600x120 canvas and
+read it with PSM 7. That canvas is far wider than the text, and layout analysis
+dropped the line entirely, producing empty reads on all three models — which
+looked like a model failure and was not one. A single very short line such as
+`أحمد قائد` also reads empty on PSM 6 and 7 regardless of canvas, which is a
+real short-line behaviour and not a probe bug.
+
+The probe now renders through `fixtures.render`, the same path the fixture
+benchmark uses, so a probe cannot measure its own canvas. Any future probe must
+do the same.
+
+### Verification
+
+| Model | Suite |
+| --- | --- |
+| `best` | 48 passed |
+| `fast` | 47 passed, 1 skipped |
+| `std` | 47 passed, 1 skipped |
+
+The skip is the test asserting the (ال) defect exists; `fast` and `std` do not
+have it. `tests/test_model_comparison.py` adds six assertions that hold on all
+three models, so the suite does not pin the installed model.
+
+### Security
+
+`.env` is untracked, `.gitignore` covers it, `.env.example` holds empty values.
+No secret is present in any tracked file. **The password is still in git
+history** (`4d2e05c`). It targets `127.0.0.1:5432/ocrdb`, so it is not a
+reachable host, but it must still be rotated. Not done here: rotation is a
+database change.
+
+### Not done, by instruction
+
+- No change to the installed model or the default `TESSDATA_PREFIX`.
+- No pipeline change.
+- No migration, no database change.
+- No push, no PR.

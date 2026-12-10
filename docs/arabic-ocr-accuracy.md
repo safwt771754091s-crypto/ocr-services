@@ -1,36 +1,41 @@
 # Arabic OCR accuracy: what was measured and what it showed
 
-Measurements taken with **tesseract 5.5.0** and leptonica 1.84.1, on two
-Arabic models. Both are measured because they disagree on the reported defect,
-and the disagreement turned out to be the finding.
+Measurements taken with **tesseract 5.5.0** and leptonica 1.84.1, on three
+Arabic models. All three are measured because they disagree on the reported
+defect, and the disagreement turned out to be the finding.
 
 ## Models under test
 
-| Item | `best` | `fast` |
-| --- | --- | --- |
-| tessdata directory | `/tmp/tessbest` | `/usr/share/tesseract-ocr/5/tessdata` |
-| `ara.traineddata` size | 15 MB | 1.4 MB |
-| `ara.traineddata` md5 | `a9e85b5a4bbf46c4b2307365c1ff1ad4` | `5de9e65d1ee8fa9a4fd644cee2a7cbf9` |
-| Reported version | `4.00.00alpha:ara:synth20170629` | `4.00.00alpha:ara:synth20170629` |
-| Tesseract | 5.5.0 | 5.5.0 |
-| Languages | `ara`, `eng`, `osd` | `ara`, `eng`, `osd` |
+| Item | `best` | `fast` | `std` |
+| --- | --- | --- | --- |
+| Source | `github.com/tesseract-ocr/tessdata_best` | `github.com/tesseract-ocr/tessdata_fast` (Debian `tesseract-ocr-ara`) | `github.com/tesseract-ocr/tessdata` |
+| Upstream file | `main/ara.traineddata` | `main/ara.traineddata` | `main/ara.traineddata` |
+| `ara.traineddata` size | 12 603 724 B | 1 432 056 B | 2 494 806 B |
+| `ara.traineddata` md5 | `a9e85b5a4bbf46c4b2307365c1ff1ad4` | `5de9e65d1ee8fa9a4fd644cee2a7cbf9` | `8418fff7fad2513d3b13ff020b710702` |
+| Reported version | `4.00.00alpha:ara:synth20170629` | `4.00.00alpha:ara:synth20170629` | not present in the file |
+| Tesseract | 5.5.0 | 5.5.0 | 5.5.0 |
+| Languages | `ara`, `eng`, `osd` | `ara`, `eng`, `osd` | `ara`, `eng`, `osd` |
 
-The version string is identical on both files, so it cannot be used to tell them
-apart. The md5 and the file size can. `best` is downloaded from
-`github.com/tesseract-ocr/tessdata_best`; `fast` is the Debian package
-`tesseract-ocr-ara`.
+The reported version string is identical on `best` and `fast`, so it cannot be
+used to tell them apart, and `std` does not carry one at all. The md5 and the
+file size can. `tests/models.py` maps the md5 to the name, which is how a test
+knows which model it is running against.
 
-`TESSDATA_PREFIX` selects the model and is read once per process, so the two
-models must be measured in separate processes:
+`std` is the third model: same upstream project, different training set from
+both of the others, so it is a genuinely independent data point rather than a
+resized copy of one already measured.
+
+`TESSDATA_PREFIX` selects the model and is read once per process, so each model
+must be measured in a separate process:
 
 ```bash
-APP_ENV=test TESSDATA_PREFIX=/tmp/tessbest \
-    .venv/bin/python -m tools.benchmark --tessdata /tmp/tessbest
-APP_ENV=test TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata \
-    .venv/bin/python -m tools.benchmark
+for m in best fast std; do
+  APP_ENV=test TESSDATA_PREFIX=/tmp/tessmodels/$m \
+    .venv/bin/python tools/compare_models.py $m > /tmp/run_$m.json
+done
 ```
 
-Measuring both in one process silently reports the first model twice.
+Measuring two models in one process silently reports the first model twice.
 
 `TESSDATA_PREFIX` must point at that directory for every measurement. The
 `TESSERACT_CMD` setting in the environment points at a file that does not
@@ -67,26 +72,126 @@ fallback can no longer pass unnoticed.
 
 ## Current results
 
-Every fixture, both models, measured in separate processes:
+Every fixture, all three models, each measured in its own process:
 
-| Fixture | `best` CER | `fast` CER | Lower error |
+| Fixture | `best` CER | `fast` CER | `std` CER | Lowest |
+| --- | --- | --- | --- | --- |
+| `heading` | **0.000** | 0.134 | 0.072 | `best` |
+| `body` | 0.018 | **0.000** | 0.018 | `fast` |
+| `numbers` | **0.000** | **0.000** | **0.000** | tie |
+| `mixed` | **0.000** | **0.000** | **0.000** | tie |
+| `diacritics_plain` | **0.000** | **0.000** | **0.000** | tie |
+| `parties` | 0.101 | **0.000** | **0.000** | `fast`, `std` |
+| `rotated` | **0.141** | 0.406 | 0.422 | `best` |
+| `diacritics` | 0.182 | **0.000** | 0.045 | `fast` |
+| `noisy` | **0.195** | 0.244 | **0.195** | `best`, `std` |
+| `case_numbers` | **0.241** | 0.301 | 0.253 | `best` |
+| **sum** | **0.878** | 1.085 | 1.005 | `best` |
+
+No model is uniformly best. `best` wins the sum and four fixtures, `fast` wins
+three, and `std` wins none outright but is never worst by a wide margin. The
+fixture this investigation is about, `diacritics`, is won by `fast`.
+
+### Where `std` helps and where it costs
+
+`std` totals 1.005, between `best` at 0.878 and `fast` at 1.085. A total hides
+the per-fixture detail, and for `std` the detail is the whole story.
+
+**`std` beats both models on no fixture.** It is never the single lowest.
+
+**`std` beats `best`, and is beaten by or level with `fast`:**
+
+| Fixture | `best` | `fast` | `std` |
 | --- | --- | --- | --- |
-| `heading` | 0.000 | 0.134 | best |
-| `body` | 0.018 | 0.000 | fast |
-| `numbers` | 0.000 | 0.000 | same |
-| `mixed` | 0.000 | 0.000 | same |
-| `diacritics_plain` | 0.000 | 0.000 | same |
-| `parties` | 0.101 | 0.000 | fast |
-| `rotated` | 0.141 | 0.406 | best |
-| `diacritics` | 0.182 | 0.000 | fast |
-| `noisy` | 0.195 | 0.244 | best |
-| `case_numbers` | 0.241 | 0.301 | best |
-| **sum** | **0.878** | **1.085** | `best` overall |
+| `diacritics` | 0.182 | 0.000 | 0.045 |
+| `parties` | 0.101 | 0.000 | 0.000 |
+| `noisy` | 0.195 | 0.244 | 0.195 |
 
-`best` wins on the sum, but it loses outright on the fixture this investigation
-is about: `diacritics`. It also loses `parties` and `body` to `fast`. Neither
-model is uniformly better, which is the reason the reported defect could not be
-found while only `best` was measured.
+On `parties` and `noisy` it matches `fast` or `best` exactly while beating the
+other. On `diacritics` it lands between them.
+
+**`std` beats `fast`, and is beaten by or level with `best`:**
+
+| Fixture | `best` | `fast` | `std` |
+| --- | --- | --- | --- |
+| `heading` | 0.000 | 0.134 | 0.072 |
+| `case_numbers` | 0.241 | 0.301 | 0.253 |
+
+**`std` is the worst of the three, on exactly one fixture:** `rotated`, at
+0.422 against `fast` 0.406 and `best` 0.141. Rotation is where `std` genuinely
+regresses, and `best` is far ahead of both other models there.
+
+**Level with both:** `numbers`, `mixed`, `diacritics_plain` — all three read
+these exactly, so they discriminate nothing.
+
+The honest summary is that `std` is a compromise, not an upgrade. It recovers
+the diacritized page far better than `best` (0.045 against 0.182), but it gives
+up `best`'s exactness on headings and case numbers and is the worst of the three
+on rotated scans (0.422 against 0.141). It wins nothing outright. Its value here
+is as a control: it shows the article loss belongs to `best` alone.
+
+### What the three models read, verbatim
+
+`diacritics` (`بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ`):
+
+| Model | Read |
+| --- | --- |
+| `best` | `بسم الله \| لرحمن I لرحيم` |
+| `fast` | `بسم الله الرحمن الرحيم` |
+| `std` | `بسم الله الرحمن الرجيم` |
+
+`fast` is exact. `std` keeps both articles but reads `الرحيم` as `الرجيم` — a
+ح/ج confusion, one letter, which is a much smaller error than dropping the
+article but is still wrong. `best` drops the article on `الرحمن` and mangles
+`الرحيم` entirely.
+
+`parties` (the first line is `المدعي: أحمد بن محمد الحميري`):
+
+| Model | Read |
+| --- | --- |
+| `best` | `\| لمدعى I حمد بن محمدا لحميرى` |
+| `fast` | `المدعي: احمد بن محمد الحميرى` |
+| `std` | `المدعي: احمد بن محمد الحميرى` |
+
+`best` loses the article on `المدعي` and on `الحميري`; `fast` and `std` keep
+both and differ only in the hamza on `أحمد`.
+
+### Arabic script features, isolated
+
+The page fixtures mix several features at once, so a failure cannot be
+attributed. These lines isolate one feature each, rendered through the same
+`fixtures.render` path and read through the same pipeline:
+
+| Feature | `best` CER | `fast` CER | `std` CER |
+| --- | --- | --- | --- |
+| article (`الله الرحمن ... الأولى`) | 0.000 | 0.000 | 0.000 |
+| hamza (`أحمد إبراهيم أسماء ...`) | 0.049 | 0.098 | 0.049 |
+| joined forms (`بيت ثوب جمل ...`) | 0.000 | 0.000 | 0.000 |
+| diacritics (fully marked) | 0.182 | 0.136 | **0.045** |
+| Arabic-Indic digits `١٢٣٤٥٦٧٨٩٠` | 0.900 | 1.000 | 0.900 |
+| Western digits `1234567890` | 0.000 | 0.000 | 0.000 |
+| RTL mixed `رقم القضية 1234` | 0.000 | 0.000 | 0.000 |
+
+Read across the table:
+
+- **The article is not a model problem on clean text.** All three read six
+  article-bearing words exactly when no vowel marks are present. The defect is
+  specific to diacritized text, confirmed here on three models rather than two.
+- **Hamza forms are read by all three, with a trailing artefact.** Every model
+  reads `أحمد إبراهيم أسماء إسماعيل أمين مؤمن` correctly and then appends a
+  stray glyph at the line end. `best` and `std` add `ا`, `fast` adds `513`.
+  The hamza itself is never dropped.
+- **Joined forms are perfect on all three.** Cursive joining does not break.
+- **Diacritics separate the models clearly**, and this is the only feature
+  where all three differ by a wide margin: `std` 0.045, `fast` 0.136,
+  `best` 0.182. Note the ordering is the reverse of the page-level `diacritics`
+  fixture, where `fast` scores 0.000 — the page pipeline's thickening recovery
+  helps `fast` there and does not apply here.
+- **Arabic-Indic digits fail on all three.** No model emits `٢٣٤٥٦٧٨٩`; the
+  reads are `7701/6`, `للا` and `7701/6`. This is a limitation of the `ara`
+  model family, not of one member, and no tuning fixes it.
+- **Western digits and RTL order are correct on all three**, including the
+  mixed-direction line.
 
 Fixtures are generated from known text by `tests/fixtures.py`, so the expected
 characters are exact. No real case document is used.
@@ -97,17 +202,25 @@ Reported symptom: a diacritized word loses its definite article, `الله` →
 `لله` and `الرحمن` → `لرحمن`.
 
 This reproduces, and the cause is narrower than it first looked. The article is
-lost by the **`best` model**. The `fast` model reads the same image correctly:
+lost by the **`best` model**. `fast` reads the same image correctly, and `std`
+keeps both articles but misreads one letter:
 
 | Model | Output on the `diacritics` fixture | CER |
 | --- | --- | --- |
 | `best` | `بسم الله \| لرحمن I لرحيم` | 0.182 |
 | `fast` | `بسم الله الرحمن الرحيم` | 0.000 |
+| `std` | `بسم الله الرحمن الرجيم` | 0.045 |
 
-Both are the same file version, the same engine and the same pipeline; only
+All three are the same engine, the same pipeline and the same fixture; only
 `TESSDATA_PREFIX` differs. So the earlier conclusion, that this is an
-unavoidable limitation of the engine, was wrong: it was a limitation of one
+unavoidable limitation of the engine, was wrong: it is a limitation of one
 model, and the model can be changed.
+
+The third model narrows the diagnosis further. `std` is not the same training
+set as either of the others, yet it keeps the article and instead confuses ح
+with ج in `الرحيم`. Two independent models keep the article and one does not,
+so the loss is a property of `best`'s weights rather than of the Arabic script,
+the engine or the pipeline.
 
 ### What each model does at each type size
 
@@ -143,15 +256,26 @@ invent one on a word that has none.
 
 ### What this means for the model choice
 
-`best` has the lower total error (0.878 against 1.085) and wins on `heading`,
-`rotated`, `noisy` and `case_numbers`. `fast` wins on `diacritics`, `parties`
-and `body`, and ties on three fixtures. The defect that was reported is on the
-`fast` side of that split.
+`best` has the lowest total error (0.878 against 1.005 for `std` and 1.085 for
+`fast`) and wins on `heading`, `rotated`, `noisy` and `case_numbers`. `fast`
+wins on `diacritics`, `parties` and `body`, and ties on three fixtures. `std`
+wins no fixture outright but is never the worst except on `rotated`, and it is
+the best of the three on the fully diacritized line measured in isolation.
+
+The defect that was reported sits on the `best` side of that split: the model
+with the lowest total error is the one that loses the article.
 
 Changing the installed model is a deployment decision with a measurable
 trade-off in both directions, so it is **not** made here. The measurement is
 recorded so the decision can be made on numbers rather than on the assumption
 that `best` is always better.
+
+If the decision were forced by the reported defect alone, the evidence points to
+`fast`: it is exact on `diacritics` and `parties`, and it is the model the
+pipeline's thickening recovery already suits. If overall page accuracy matters
+more than the article, `best` remains the better default. `std` is not a
+compelling default for either purpose — it is never best — but it is a useful
+control, because it shows the article loss is not shared by every model.
 
 ## Recognition is sensitive to type size
 
@@ -276,6 +400,15 @@ implemented here.
 
 ## Reproducing the investigation
 
+Two probe pitfalls are worth recording, because both produce empty reads that
+look like a model failure and are not one:
+
+- A line drawn on a canvas much wider than the text is dropped by layout
+  analysis. Render through `fixtures.render` so the probe and the benchmark
+  share one path.
+- A very short line, two short words, reads empty on PSM 6 and 7 whatever the
+  canvas. Use a full-width line of several words.
+
 The probes below were run from `/tmp` during the investigation and are not
 checked in; the conclusions they produced are pinned by tests instead, so the
 evidence survives without them.
@@ -283,9 +416,28 @@ evidence survives without them.
 | Command | Purpose |
 | --- | --- |
 | `python -m tools.benchmark --tessdata /tmp/tessbest` | CER/WER/digits/order/confidence per fixture |
-| `tools/compare_models.py best` / `fast` | the two-model table above, one process per model |
+| `tools/compare_models.py best` / `fast` / `std` | the fixture table above, one process per model |
+| `tools/probe_arabic_features.py best` / `fast` / `std` | the isolated script-feature table above, one process per model |
 | `tools/probe_al_matrix.py best` / `fast` | model x thickening x size, for the (ال) defect |
 | `pytest tests/test_arabic_diacritics.py -v` | diacritized vs undiacritized, side by side |
 | `pytest tests/test_raw_vs_pipeline.py -v` | raw engine output against pipeline output, and the size sweep |
 | `pytest tests/test_arabic_digit_coverage.py -v` | asserts `٢` is absent from the model's character set |
 | `pytest tests/test_fixture_fonts.py -v` | the fixtures are drawn with the intended font |
+| `pytest tests/test_model_comparison.py -v` | the invariants true of all three models |
+
+Fetching the three models so the commands above are reproducible:
+
+```bash
+for m in best fast std; do mkdir -p /tmp/tessmodels/$m; done
+B=https://raw.githubusercontent.com/tesseract-ocr
+for f in ara eng osd; do
+  curl -sSL -o /tmp/tessmodels/best/$f.traineddata $B/tessdata_best/main/$f.traineddata
+  curl -sSL -o /tmp/tessmodels/fast/$f.traineddata $B/tessdata_fast/main/$f.traineddata
+  curl -sSL -o /tmp/tessmodels/std/$f.traineddata  $B/tessdata/main/$f.traineddata
+done
+md5sum /tmp/tessmodels/*/ara.traineddata   # must match the table above
+```
+
+The md5 check is the important line: these files are updated upstream without a
+version bump, so a mismatch means the numbers below no longer describe the file
+you downloaded.
