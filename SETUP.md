@@ -16,7 +16,9 @@
    TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
    POPPLER_PATH=C:\tools\poppler-24.08.0\Library\bin
    MEDIA_DIR=./media
-   API_KEY=CHANGE_ME_DEV_KEY
+   # Read by the app as API_KEYS (plural). Format: "tenant:key,tenant:key".
+   # Generate one with: python -c "import secrets;print(secrets.token_urlsafe(32))"
+   API_KEYS=court-a:CHANGE_ME_DEV_KEY
    REDACT_DEFAULT=true
    REDACT_PATTERNS=aadhaar,pan,email,phone
    ```

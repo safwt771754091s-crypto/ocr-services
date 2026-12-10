@@ -50,3 +50,31 @@ def test_development_may_run_unconfigured():
     """The guard is a production guard; it must not block local work."""
     settings = Settings(app_env="development", allow_anonymous=True, api_keys="")
     settings.validate_runtime()
+
+
+def test_documented_env_name_matches_the_field():
+    """Docs said API_KEY; the field is `api_keys`, so the value was ignored.
+
+    pydantic-settings reads `API_KEYS`. A `.env` carrying `API_KEY=...` looked
+    configured and authenticated nothing, which is the same trap as `tenant:`.
+    """
+    import os
+
+    from app.core.config import reset_settings_cache
+
+    os.environ.pop("API_KEYS", None)
+    os.environ["API_KEY"] = "court-a:ignored-because-singular"
+    reset_settings_cache()
+    try:
+        assert Settings().parsed_api_keys() == {}
+    finally:
+        os.environ.pop("API_KEY", None)
+        reset_settings_cache()
+
+    os.environ["API_KEYS"] = "court-a:read-because-plural"
+    reset_settings_cache()
+    try:
+        assert Settings().parsed_api_keys() == {"read-because-plural": "court-a"}
+    finally:
+        os.environ.pop("API_KEYS", None)
+        reset_settings_cache()

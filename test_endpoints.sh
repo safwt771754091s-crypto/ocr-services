@@ -3,9 +3,11 @@
 # Make sure your server is running at http://127.0.0.1:8003
 
 BASE_URL="http://127.0.0.1:8003"
-# Read the key from the environment; the fallback is the documented local
-# development value, never a real credential.
-API_KEY="${API_KEY:-dev-local-key}"
+# API_KEYS holds "tenant:key" pairs; the header takes the key half only.
+# The fallback is the documented local development value, never a real one.
+API_KEYS="${API_KEYS:-court-a:dev-local-key}"
+API_KEY="${API_KEYS%%,*}"   # first pair
+API_KEY="${API_KEY##*:}"    # drop the tenant prefix
 
 echo "=========================================="
 echo "OCR Service API Test Suite"
