@@ -103,10 +103,14 @@ class Settings(BaseSettings):
                 "Refusing to start: ALLOW_ANONYMOUS=true is not permitted when "
                 "APP_ENV=production. Judicial documents require authentication."
             )
-        if not self.api_keys:
+        # Checked on the parsed map, not the raw string: `tenant:` and a list of
+        # empty entries both look configured and both authenticate nobody, so
+        # the service would start in production with every request rejected or,
+        # worse, treated as unconfigured.
+        if not self.parsed_api_keys():
             raise RuntimeError(
-                "Refusing to start: APP_ENV=production with no API_KEYS configured. "
-                "Set API_KEYS='tenant:secret,...' before starting the service."
+                "Refusing to start: APP_ENV=production with no usable API_KEYS. "
+                "Set API_KEYS='tenant:secret,...' with a non-empty secret."
             )
 
     def ensure_dirs(self) -> None:

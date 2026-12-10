@@ -3,7 +3,9 @@
 # Make sure your server is running at http://127.0.0.1:8003
 
 BASE_URL="http://127.0.0.1:8003"
-API_KEY="dev-local-key"
+# Read the key from the environment; the fallback is the documented local
+# development value, never a real credential.
+API_KEY="${API_KEY:-dev-local-key}"
 
 echo "=========================================="
 echo "OCR Service API Test Suite"

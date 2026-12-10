@@ -10,11 +10,13 @@
 2. **Create `.env` file:**
    ```powershell
    # Copy this to .env and configure:
-   DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/ocrdb
+   # Development only. The password below is the local default, not a secret;
+   # never reuse it anywhere the service is reachable.
+   DATABASE_URL=postgresql+psycopg://postgres:CHANGE_ME_LOCAL@localhost:5432/ocrdb
    TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
    POPPLER_PATH=C:\tools\poppler-24.08.0\Library\bin
    MEDIA_DIR=./media
-   API_KEY=dev-local-key
+   API_KEY=CHANGE_ME_DEV_KEY
    REDACT_DEFAULT=true
    REDACT_PATTERNS=aadhaar,pan,email,phone
    ```

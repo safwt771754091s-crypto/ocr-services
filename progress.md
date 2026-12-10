@@ -113,3 +113,85 @@ database change.
 - No pipeline change.
 - No migration, no database change.
 - No push, no PR.
+
+---
+
+## Stage 3 — hybrid Arabic OCR experiment (2026-10-03)
+
+Branch `experiment/hybrid-arabic-ocr-stage3`, cut from `feat/judicial-arabic-ocr`
+at `9131c66`. **Nothing in `app/` changed**; the installed model and the default
+`TESSDATA_PREFIX` are untouched.
+
+### What was built
+
+| Path | Role |
+| --- | --- |
+| `experiments/hybrid_ocr/model_runner.py` | one model per child process, `TESSDATA_PREFIX` applied and asserted |
+| `experiments/hybrid_ocr/compare.py` | word diff, the review gate, text splicing |
+| `tools/evaluate_hybrid_ocr.py` | four-way measurement, `--support-mode`, `--json` |
+| `tests/test_hybrid_ocr.py` | 31 safety tests, no engine required |
+| `docs/hybrid-arabic-ocr-stage3.md` | full report |
+
+### Results (10 fixtures, CER normalised)
+
+| Path | sum CER | diacritics article recall | mean s/page |
+| --- | --- | --- | --- |
+| `best` | 0.878 | 0.333 | 0.93 |
+| `fast` | 1.085 | 1.000 | 1.41 |
+| `std` | 1.005 | 0.667 | 1.72 |
+| `hybrid` | **0.878** | **1.000** | 2.34 |
+
+Corrections applied 2, correct 2, **wrong 0**. Review items 13, pages sent to
+review 5/10. `case_numbers` unchanged: CER 0.241, digit accuracy 0.5, date
+accuracy 0.0. No sensitive category regressed.
+
+### Findings that matter
+
+1. **The article fix is real but invisible to CER.** `best` emits a stray `|`
+   exactly where the alef is missing, so `|` to `ا` costs one edit either way.
+   Restoring the article takes the line from 0.182 to 0.091 and deleting the
+   noise takes it from 0.182 to 0.091; fixing only one leaves 0.182. A CER-only
+   evaluation would call this path useless. Article recall is the measure that
+   shows it.
+2. **The first run produced a wrong correction**: `لحميرى` to `الحميرى` on a
+   party line — a surname. `is_sensitive` tested digits and legal labels but not
+   names. Fixed with party-label detection matched on stems, because `best`
+   drops the article from the label itself (`المدعى` to `لمدعى`).
+3. **The hybrid rewrote pages it did not correct.** Joining the token list back
+   into a string deleted `best`'s stray glyphs and merged its line breaks, so
+   the `noisy` fixture looked 0.024 better with zero corrections applied. Now
+   `_splice()` substitutes only accepted words, and an untouched page returns
+   character for character.
+4. **The correction-accuracy metric was itself wrong.** It indexed the reference
+   by the base reading's word index, but the base drops tokens, so the index
+   pointed at the wrong word. It now checks whether the corrected word appears
+   in the reference at all.
+5. **`std` has its own ح/ج confusion** (`الرحيم` to `الرجيم`). Voting on the whole
+   word refused a correct fix; voting on the article accepted it. Both modes are
+   implemented and measured, not silently chosen.
+
+### Verification
+
+| Run | Result |
+| --- | --- |
+| `pytest tests/` default model | 78 passed, 1 skipped |
+| `TESSDATA_PREFIX=best` | 79 passed |
+| `TESSDATA_PREFIX=fast` | 78 passed, 1 skipped |
+| `TESSDATA_PREFIX=std` | 78 passed, 1 skipped |
+| `git status app/` | empty |
+| wrong corrections, both support modes | 0 |
+
+### Decision
+
+**Not adopted.** It meets every safety criterion but does not reduce CER,
+doubles the runtime, and its one success rests on a single fixture. The cheaper
+route remains Stage 1's finding: install `fast`, which reaches article recall
+1.000 at 0.000 CER with no second pass and no review queue.
+
+### Still open
+
+- `.env` with the database password is in pushed history (`4d2e05c`). Targets
+  `127.0.0.1:5432/ocrdb` only, but it must be rotated. Not done here.
+- Arabic-Indic digits are unreadable on all three models. The `ara` family has
+  no output symbol for them; no OCR configuration fixes this.
+- Nothing pushed. Every push returns 403 on git refs.

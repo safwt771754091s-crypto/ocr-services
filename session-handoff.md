@@ -90,3 +90,47 @@ accuracy is. `std` is a control, not a candidate: it is never the best model.
 The alternative to changing the model is to make the thickened pass a
 first-class path for diacritized pages rather than a recovery fallback. That is
 a pipeline change and is **not** made here.
+
+---
+
+## Stage 3 — hybrid experiment (2026-10-03)
+
+Branch `experiment/hybrid-arabic-ocr-stage3` at `9131c66` plus uncommitted new
+files. `feat/judicial-arabic-ocr` is unchanged at `9131c66`.
+
+New, all untracked at the time of writing:
+
+- `experiments/hybrid_ocr/{__init__,model_runner,compare}.py`
+- `tools/evaluate_hybrid_ocr.py`
+- `tests/test_hybrid_ocr.py` (31 tests)
+- `docs/hybrid-arabic-ocr-stage3.md`
+
+To restart:
+
+```bash
+cd /workspace/ocr-services
+APP_ENV=test .venv/bin/python -m pytest tests/test_hybrid_ocr.py -q   # no engine needed
+.venv/bin/python -m tools.evaluate_hybrid_ocr                        # needs /tmp/tessmodels
+```
+
+The models live in `/tmp/tessmodels/{best,fast,std}` and are **not** restored
+automatically; a fresh container needs the download loop in
+`docs/hybrid-arabic-ocr-stage3.md`. Verify md5s before trusting any number —
+a wrong model directory silently produces plausible readings.
+
+Three traps worth carrying forward:
+
+1. `TESSDATA_PREFIX` must be set **inside** the child process. Passing the path
+   as an argument does nothing, and all three models then measure as the
+   installed one. `model_runner` asserts the reported directory.
+2. A page must be returned **character for character** when no correction is
+   applied. Rebuilding from a token list deletes `best`'s stray glyphs and
+   merges line breaks, which shows up as a fake improvement.
+3. CER **cannot** see an article restoration. `best` puts a stray `|` where the
+   alef is missing, so the edit distance is identical either way. Always report
+   article recall next to CER for this defect.
+
+Outcome: the path fixes the article (recall 0.333 → 1.000 on `diacritics`), makes
+no wrong correction, and does not reduce total CER. Not adopted. If the article
+loss is to be acted on, installing `fast` remains the cheaper and better
+evidenced change.
