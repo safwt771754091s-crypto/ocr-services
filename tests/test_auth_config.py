@@ -52,29 +52,21 @@ def test_development_may_run_unconfigured():
     settings.validate_runtime()
 
 
-def test_documented_env_name_matches_the_field():
+def test_documented_env_name_matches_the_field(tmp_path, monkeypatch):
     """Docs said API_KEY; the field is `api_keys`, so the value was ignored.
 
     pydantic-settings reads `API_KEYS`. A `.env` carrying `API_KEY=...` looked
-    configured and authenticated nothing, which is the same trap as `tenant:`.
+    configured and authenticated nothing, the same trap as `tenant:`. The test
+    uses its own .env so a developer's real key cannot change the outcome.
     """
-    import os
+    env = tmp_path / ".env"
+    env.write_text("API_KEY=court-a:ignored-because-singular\n")
 
-    from app.core.config import reset_settings_cache
+    monkeypatch.delenv("API_KEY", raising=False)
+    monkeypatch.delenv("API_KEYS", raising=False)
+    assert Settings(_env_file=str(env)).parsed_api_keys() == {}
 
-    os.environ.pop("API_KEYS", None)
-    os.environ["API_KEY"] = "court-a:ignored-because-singular"
-    reset_settings_cache()
-    try:
-        assert Settings().parsed_api_keys() == {}
-    finally:
-        os.environ.pop("API_KEY", None)
-        reset_settings_cache()
-
-    os.environ["API_KEYS"] = "court-a:read-because-plural"
-    reset_settings_cache()
-    try:
-        assert Settings().parsed_api_keys() == {"read-because-plural": "court-a"}
-    finally:
-        os.environ.pop("API_KEYS", None)
-        reset_settings_cache()
+    env.write_text("API_KEYS=court-a:read-because-plural\n")
+    assert Settings(_env_file=str(env)).parsed_api_keys() == {
+        "read-because-plural": "court-a"
+    }
