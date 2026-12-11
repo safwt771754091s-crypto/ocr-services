@@ -72,7 +72,7 @@ ocr_service/
 - `DATABASE_URL` - PostgreSQL connection string
 - `TESSERACT_CMD` - Path to Tesseract executable
 - `POPPLER_PATH` - Path to Poppler (for PDF conversion)
-- `API_KEY` - API authentication key
+- `API_KEYS` - comma-separated `tenant:key` pairs; the tenant comes from the key
 - `REDACT_DEFAULT` - Enable redaction by default
 - `REDACT_PATTERNS` - Which PII types to redact
 

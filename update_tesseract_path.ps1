@@ -38,7 +38,7 @@ if (Test-Path $tesseractPath) {
         # Create new .env file with Tesseract path
         $envContent = @"
 # Database Configuration
-DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/ocrdb
+DATABASE_URL=postgresql+psycopg://postgres:CHANGE_ME_LOCAL@localhost:5432/ocrdb
 
 # OCR Engine Paths (Windows)
 TESSERACT_CMD=$tesseractPath
@@ -50,7 +50,7 @@ POPPLER_PATH=C:\tools\poppler-24.08.0\Library\bin
 MEDIA_DIR=./media
 
 # Security - API Key (Optional)
-API_KEY=dev-local-key
+API_KEY=CHANGE_ME_DEV_KEY
 
 # Redaction Settings
 REDACT_DEFAULT=true
