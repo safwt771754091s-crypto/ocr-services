@@ -139,10 +139,12 @@ async def _handle_parse(
     languages: str | None,
     options_raw: str | None,
     principal: Principal,
+    raw: bytes | None = None,
 ) -> ParseResponse:
     get_limiter().check(principal.tenant_id)
 
-    raw = await _read_limited(file)
+    if raw is None:
+        raw = await _read_limited(file)
     upload = validate_upload(raw, file.filename)
     resolved = engine.normalise_languages(languages)
     options = _parse_options(options_raw)
@@ -177,7 +179,7 @@ async def parse_pdf(
     raw = await _read_limited(file)
     if not raw.startswith(b"%PDF-"):
         raise UploadRejected("unsupported_type", "This endpoint accepts PDF files only.")
-    return await _handle_parse(request, file, languages, options, principal)
+    return await _handle_parse(request, file, languages, options, principal, raw=raw)
 
 
 @router.get("/ocr/capabilities", response_model=Capabilities, tags=["ocr"])
