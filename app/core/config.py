@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     artifact_dir: str = Field(default="./var/artifacts")
     artifact_ttl_seconds: int = Field(default=900, ge=60)
     # Persistent storage is opt-in and never required for OCR to work.
-    enable_artifact_download: bool = Field(default=True)
+    enable_artifact_download: bool = Field(default=False)
 
     # --- CORS ---
     cors_origins: str = Field(default="")
