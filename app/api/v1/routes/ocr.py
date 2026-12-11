@@ -100,7 +100,7 @@ def _build_response(
         try:
             rendered = pipeline.build_artifacts(upload, languages, options, pages)
             for name, payload in rendered.items():
-                token = artifacts.store(request_id, name, payload)
+                token = artifacts.store(request_id, principal.tenant_id, name, payload)
                 artifact_links[name] = f"/api/v1/ocr/artifacts/{token}"
             artifacts.sweep()
         except Exception as exc:
@@ -223,7 +223,7 @@ async def download_artifact(
     enumerate another caller's output.
     """
     try:
-        path, kind = artifacts.resolve(token)
+        path, kind = artifacts.resolve(token, principal.tenant_id)
     except artifacts.ArtifactNotFound:
         return error_response(
             request, 404, "not_found", "The artifact does not exist or has expired."
